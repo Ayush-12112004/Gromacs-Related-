@@ -1,0 +1,105 @@
+"""
+Generate separate index groups for each protein chain:
+1. Entire chain
+2. Backbone of the chain
+3. Sidechain of the chain
+"""
+
+def read_ndx(ndx_file):
+    groups = {}
+    current_group = None
+
+    with open(ndx_file, 'r') as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith('[') and line.endswith(']'):
+                current_group = line[1:-1].strip()
+                groups[current_group] = []
+            elif current_group:
+                for t in line.split():
+                    if t.isdigit():
+                        groups[current_group].append(int(t))
+    return groups
+
+
+def parse_pdb(pdb_file):
+    """
+    Returns:
+        chains_all      -> chain_id : list(atom_index)
+        chains_backbone -> chain_id : list(atom_index)
+        chains_sidechain-> chain_id : list(atom_index)
+    """
+
+    backbone_atoms = {"N", "CA", "C", "O"}
+
+    chains_all = {}
+    chains_backbone = {}
+    chains_sidechain = {}
+
+    with open(pdb_file, 'r') as f:
+        for line in f:
+            if not line.startswith(("ATOM", "HETATM")):
+                continue
+
+            atom_name = line[12:16].strip()
+            chain_id = line[21].strip()
+            atom_index = int(line[6:11])
+
+            if chain_id not in chains_all:
+                chains_all[chain_id] = []
+                chains_backbone[chain_id] = []
+                chains_sidechain[chain_id] = []
+
+            # add to whole chain
+            chains_all[chain_id].append(atom_index)
+
+            # classify backbone vs sidechain
+            if atom_name in backbone_atoms:
+                chains_backbone[chain_id].append(atom_index)
+            else:
+                chains_sidechain[chain_id].append(atom_index)
+
+    return chains_all, chains_backbone, chains_sidechain
+
+
+def write_ndx(output_file, groups):
+    with open(output_file, 'w') as f:
+        for gname, atomlist in groups.items():
+            f.write(f"[ {gname} ]\n")
+            line = []
+            for i, atom in enumerate(atomlist):
+                line.append(str(atom))
+                if len(line) == 15:
+                    f.write(" ".join(line) + "\n")
+                    line = []
+            if line:
+                f.write(" ".join(line) + "\n")
+            f.write("\n")
+
+
+def generate_chain_indices(pdb_file, ndx_file, output_ndx):
+    # read existing groups
+    groups = read_ndx(ndx_file)
+
+    # parse pdb to extract chain-level selections
+    chains_all, chains_backbone, chains_sidechain = parse_pdb(pdb_file)
+
+    # add new chain groups
+    for chain_id in chains_all.keys():
+        groups[f"Chain_{chain_id}"] = chains_all[chain_id]
+        groups[f"Backbone_CHAIN_{chain_id}"] = chains_backbone[chain_id]
+        groups[f"Sidechain_CHAIN_{chain_id}"] = chains_sidechain[chain_id]
+
+    # write file
+    write_ndx(output_ndx, groups)
+
+    print(f"New index file created: {output_ndx}")
+
+
+# ------------------ USAGE EXAMPLE ------------------
+if __name__ == "__main__":
+    pdb_file = "md.gro"
+    ndx_file = "index.ndx"
+    output_ndx = "output.ndx"
+
+    generate_chain_indices(pdb_file, ndx_file, output_ndx)

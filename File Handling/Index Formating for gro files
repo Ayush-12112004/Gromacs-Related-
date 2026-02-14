@@ -1,0 +1,119 @@
+"""
+Detect protein chains in a .gro file using:
+1. Chain break when residue number decreases (resid < prev_resid)
+2. Stop protein parsing immediately when SOL first appears
+3. Exclude all SOL atoms from all chains
+
+Generate:
+ - Chain_<id>                : all atoms in that chain
+ - Backbone_CHAIN_<id>       : N, CA, C, O atoms
+
+Append these to an existing .ndx file.
+"""
+
+BACKBONE = {"N", "CA", "C", "O"}
+
+
+def read_ndx(ndx_file):
+    groups = {}
+    current = None
+
+    with open(ndx_file, 'r') as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("[") and line.endswith("]"):
+                current = line[1:-1].strip()
+                groups[current] = []
+            elif current:
+                for t in line.split():
+                    if t.isdigit():
+                        groups[current].append(int(t))
+    return groups
+
+
+def parse_gro_correct(gro_file):
+    """
+    Final logic:
+    - Read atoms
+    - Stop the moment SOL is encountered
+    - Chain break only when residue number resets
+    """
+
+    chains_all = {}
+    chains_backbone = {}
+
+    chain_id = 1
+    chains_all[chain_id] = []
+    chains_backbone[chain_id] = []
+
+    prev_resid = None
+
+    with open(gro_file, 'r') as f:
+        lines = f.readlines()
+
+    for line in lines[2:-1]:  # skip title, atom count, and box
+        if len(line) < 44:
+            continue
+
+        resid = int(line[0:5])
+        resname = line[5:10].strip()
+        atomname = line[10:15].strip()
+        atomindex = int(line[15:20])
+
+        # If SOL appears → STOP protein parsing entirely
+        if resname == "SOL":
+            break
+
+        # Chain break rule: residue number reset
+        if prev_resid is not None and resid < prev_resid:
+            chain_id += 1
+            chains_all[chain_id] = []
+            chains_backbone[chain_id] = []
+
+        prev_resid = resid
+
+        # Add atom to chain
+        chains_all[chain_id].append(atomindex)
+
+        if atomname in BACKBONE:
+            chains_backbone[chain_id].append(atomindex)
+
+    return chains_all, chains_backbone
+
+
+def write_ndx(output_file, groups):
+    with open(output_file, 'w') as f:
+        for gname, atoms in groups.items():
+            f.write(f"[ {gname} ]\n")
+            line = []
+            for a in atoms:
+                line.append(str(a))
+                if len(line) == 15:
+                    f.write(" ".join(line) + "\n")
+                    line = []
+            if line:
+                f.write(" ".join(line) + "\n")
+            f.write("\n")
+
+
+def generate_chain_indices(gro_file, ndx_file, output_ndx):
+    groups = read_ndx(ndx_file)
+
+    chains_all, chains_backbone = parse_gro_correct(gro_file)
+
+    for cid in chains_all:
+        groups[f"Chain_{cid}"] = chains_all[cid]
+        groups[f"Backbone_CHAIN_{cid}"] = chains_backbone[cid]
+
+    write_ndx(output_ndx, groups)
+
+    print(f"Index successfully generated: {output_ndx}")
+
+
+# -------------------------- MAIN --------------------------
+if __name__ == "__main__":
+    gro_file = "md.gro"
+    ndx_file = "index.ndx"
+    output_ndx = "output.ndx"
+
+    generate_chain_indices(gro_file, ndx_file, output_ndx)

@@ -1,0 +1,40 @@
+"""
+Remove all water molecules and ions from a PDB file.
+"""
+
+# Water residue names
+WATER_RESIDUES = {"HOH", "WAT", "SOL", "H2O"}
+
+# Common ion residue names
+ION_RESIDUES = {
+    "NA", "CL", "K", "CA", "MG", "ZN", "FE", "MN",
+    "CU", "CO", "NI", "BR", "IOD"
+}
+
+
+def clean_pdb(input_pdb, output_pdb):
+    with open(input_pdb, "r") as fin, open(output_pdb, "w") as fout:
+        for line in fin:
+            # Keep only atom records
+            if line.startswith(("ATOM", "HETATM")):
+                resname = line[17:20].strip()
+
+                # Skip water and ions
+                if resname in WATER_RESIDUES or resname in ION_RESIDUES:
+                    continue
+
+                fout.write(line)
+
+            # Preserve TER and END records
+            elif line.startswith(("TER", "END")):
+                fout.write(line)
+
+    print(f"Clean PDB written to: {output_pdb}")
+
+
+# ---------------------- USAGE ----------------------
+if __name__ == "__main__":
+    input_pdb = "NP_NS1-FL.pdb"
+    output_pdb = "clean.pdb"
+
+    clean_pdb(input_pdb, output_pdb)

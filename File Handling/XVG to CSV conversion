@@ -1,0 +1,42 @@
+import os
+import csv
+
+def convert_xvg_to_csv(xvg_path, csv_path):
+    data_rows = []
+
+    with open(xvg_path, 'r') as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith('#') or line.startswith('@') or line == "":
+                continue
+
+            parts = line.split()
+            try:
+                numeric = [float(x) for x in parts]
+                data_rows.append(numeric)
+            except ValueError:
+                continue
+
+    # Write CSV
+    with open(csv_path, 'w', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerows(data_rows)
+
+    print(f"Converted: {xvg_path} -> {csv_path}")
+
+
+def batch_convert_xvg(folder="."):
+    folder = os.path.abspath(folder)
+
+    for filename in os.listdir(folder):
+        if filename.lower().endswith(".xvg"):
+            xvg_path = os.path.join(folder, filename)
+            csv_path = os.path.join(folder, filename.rsplit(".", 1)[0] + ".csv")
+            convert_xvg_to_csv(xvg_path, csv_path)
+
+    print("All .xvg files converted.")
+
+
+# ---------------- USAGE ---------------- #
+if __name__ == "__main__":
+    batch_convert_xvg(".")

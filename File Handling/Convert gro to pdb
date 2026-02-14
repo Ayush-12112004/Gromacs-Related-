@@ -1,0 +1,71 @@
+"""
+Convert a .gro file to a .pdb file with proper protein chain IDs.
+
+Chain detection rules:
+1. New chain if residue number decreases (resid < previous_resid)
+2. Stop parsing entirely when SOL is encountered
+"""
+
+import string
+
+# Backbone-independent: convert all protein atoms
+CHAIN_IDS = string.ascii_uppercase  # A, B, C, ...
+
+
+def gro_to_pdb(input_gro, output_pdb):
+    with open(input_gro, "r") as f:
+        lines = f.readlines()
+
+    atom_lines = lines[2:-1]  # skip title, atom count, box
+
+    chain_index = 0
+    chain_id = CHAIN_IDS[chain_index]
+    prev_resid = None
+    atom_serial = 1
+
+    with open(output_pdb, "w") as fout:
+        for line in atom_lines:
+            if len(line) < 44:
+                continue
+
+            resid = int(line[0:5])
+            resname = line[5:10].strip()
+            atomname = line[10:15].strip()
+            x = float(line[20:28]) * 10.0  # nm → Å
+            y = float(line[28:36]) * 10.0
+            z = float(line[36:44]) * 10.0
+
+            # Stop when solvent starts
+            if resname == "SOL":
+                break
+
+            # Chain break: residue number reset
+            if prev_resid is not None and resid < prev_resid:
+                fout.write("TER\n")
+                chain_index += 1
+                if chain_index >= len(CHAIN_IDS):
+                    raise RuntimeError("Too many chains for available chain IDs")
+                chain_id = CHAIN_IDS[chain_index]
+
+            prev_resid = resid
+
+            # Write PDB ATOM record
+            fout.write(
+                f"ATOM  {atom_serial:5d} "
+                f"{atomname:<4s} "
+                f"{resname:>3s} "
+                f"{chain_id}"
+                f"{resid:4d}    "
+                f"{x:8.3f}{y:8.3f}{z:8.3f}\n"
+            )
+
+            atom_serial += 1
+
+        fout.write("END\n")
+
+    print(f"PDB written with chain IDs: {output_pdb}")
+
+
+# -------------------- USAGE --------------------
+if __name__ == "__main__":
+    gro_to_pdb("clean.gro", "NP_NS1-FL.pdb")

@@ -1,0 +1,61 @@
+"""
+Clean a .gro file by removing water molecules and ions.
+Renumbers atoms and preserves formatting.
+"""
+
+# Water residue names
+WATER_RESIDUES = {"SOL", "WAT", "HOH", "H2O"}
+
+# Common ion residue names (extend if needed)
+ION_RESIDUES = {
+    "NA", "CL", "K", "CA", "MG", "ZN", "FE", "MN",
+    "CU", "CO", "NI", "BR", "IOD"
+}
+
+
+def clean_gro(input_gro, output_gro):
+    with open(input_gro, "r") as f:
+        lines = f.readlines()
+
+    title = lines[0]
+    box = lines[-1]
+    atom_lines = lines[2:-1]
+
+    cleaned_atoms = []
+
+    for line in atom_lines:
+        if len(line) < 44:
+            continue
+
+        resname = line[5:10].strip()
+
+        # Skip water and ions
+        if resname in WATER_RESIDUES or resname in ION_RESIDUES:
+            continue
+
+        cleaned_atoms.append(line)
+
+    # Renumber atom indices
+    renumbered_atoms = []
+    for i, line in enumerate(cleaned_atoms, start=1):
+        new_line = (
+            line[:15] +
+            f"{i:5d}" +
+            line[20:]
+        )
+        renumbered_atoms.append(new_line)
+
+    # Write output GRO
+    with open(output_gro, "w") as f:
+        f.write(title)
+        f.write(f"{len(renumbered_atoms):5d}\n")
+        for line in renumbered_atoms:
+            f.write(line)
+        f.write(box)
+
+    print(f"Clean GRO written to: {output_gro}")
+
+
+# -------------------- USAGE --------------------
+if __name__ == "__main__":
+    clean_gro("dump.gro", "clean.gro")
